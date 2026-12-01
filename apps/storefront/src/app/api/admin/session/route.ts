@@ -1,6 +1,6 @@
-import { findCurrentUser, readSessionToken } from "@/lib/auth";
+import { findCurrentUser, isCloudflareRateLimited, readSessionToken } from "@/lib/auth";
 import { getAdminSettings } from "@/lib/d1";
-import { clearedSessionCookie, createAdminSession, isValidAdminSession, passwordMatches, sameOrigin, sessionCookie } from "@/lib/admin-auth";
+import { adminPasswordMatches, adminSessionCookie, clearedAdminSessionCookie, createAdminSession, isValidAdminSession, sameOrigin } from "@/lib/admin-session";
 
 export const dynamic = "force-dynamic";
 
@@ -13,20 +13,29 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
+  if (!sameOrigin(request)) return Response.json({ error: "Invalid origin." }, { status: 403 });
   let body: unknown;
-  try { body = await request.json(); } catch { return Response.json({ error: "Invalid request" }, { status: 400 }); }
+  try { body = await request.json(); } catch { return Response.json({ error: "Invalid request." }, { status: 400 }); }
   const password = body && typeof body === "object" && "password" in body && typeof body.password === "string" ? body.password : "";
-  const settings = await getAdminSettings();
-  if (!settings.password || !(await passwordMatches(password, settings.password))) {
-    return Response.json({ error: "The administrator password is incorrect or is not configured." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  if (await isCloudflareRateLimited(request, "LOGIN_RATE_LIMITER", "admin")) {
+    return Response.json({ error: "Too many sign-in attempts. Please wait and try again." }, {
+      status: 429,
+      headers: { "Cache-Control": "no-store", "Retry-After": "60" },
+    });
   }
+  const { password: expectedPassword, sessionSecret } = await getAdminSettings();
+  if (!expectedPassword || !sessionSecret) return Response.json({ error: "Admin authentication is not configured on this Worker." }, { status: 503 });
+  if (!(await adminPasswordMatches(password, expectedPassword))) return Response.json({ error: "Admin password is incorrect." }, { status: 401 });
   const token = await createAdminSession();
-  if (!token) return Response.json({ error: "Admin session secret is not configured." }, { status: 503 });
-  return Response.json({ authenticated: true, superAdmin: true }, { headers: { "Set-Cookie": sessionCookie(token, new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" } });
+  if (!token) return Response.json({ error: "Admin session is not configured on this Worker." }, { status: 503 });
+  return Response.json({ authenticated: true, superAdmin: true }, {
+    headers: { "Set-Cookie": adminSessionCookie(token, new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" },
+  });
 }
 
 export async function DELETE(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
-  return Response.json({ authenticated: false }, { headers: { "Set-Cookie": clearedSessionCookie(new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" } });
+  return Response.json({ authenticated: false }, {
+    headers: { "Set-Cookie": clearedAdminSessionCookie(new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" },
+  });
 }

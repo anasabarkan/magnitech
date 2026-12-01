@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
 
 const PASSWORD = "Mock1234!";
-const ITERATIONS = 600_000; // doit correspondre à PASSWORD_ITERATIONS dans src/lib/auth.ts
+const ITERATIONS = 100_000; // doit correspondre à PASSWORD_ITERATIONS dans src/lib/auth.ts
 
 const b64url = (bytes) => Buffer.from(bytes).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 async function hash(password) {
