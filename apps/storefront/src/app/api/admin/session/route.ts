@@ -1,4 +1,4 @@
-import { findCurrentUser, isCloudflareRateLimited, readSessionToken } from "@/lib/auth";
+import { clearSessionCookie, findCurrentUser, isCloudflareRateLimited, logoutSession, readSessionToken } from "@/lib/auth";
 import { getAdminSettings } from "@/lib/d1";
 import { adminPasswordMatches, adminSessionCookie, clearedAdminSessionCookie, createAdminSession, isValidAdminSession, sameOrigin } from "@/lib/admin-session";
 
@@ -35,7 +35,10 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
-  return Response.json({ authenticated: false }, {
-    headers: { "Set-Cookie": clearedAdminSessionCookie(new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" },
-  });
+  const secure = new URL(request.url).protocol === "https:";
+  const userToken = readSessionToken(request);
+  if (userToken) await logoutSession(request);
+  const headers = new Headers({ "Set-Cookie": clearedAdminSessionCookie(secure), "Cache-Control": "no-store" });
+  if (userToken) headers.append("Set-Cookie", clearSessionCookie(secure));
+  return new Response(null, { status: 204, headers });
 }
