@@ -1,6 +1,6 @@
 import { requireAdmin, sameOrigin } from "@/lib/admin-auth";
 import { getDatabase } from "@/lib/d1";
-import { productFromBody } from "@/lib/product-records";
+import { getProductColumns, productFromBody } from "@/lib/product-records";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,16 @@ export async function PUT(request: Request, context: Context) {
     const db = await getDatabase();
     if (!db) return Response.json({ error: "D1 binding MAGHITECH_DB is not configured" }, { status: 503 });
     const product = productFromBody(await request.json());
-    const statements = [db.prepare(`UPDATE products SET name=?,slug=?,description=?,category=?,supplier_price_cents=?,price_cents=?,in_stock=?,featured=?,published=?,specs=?,status=? WHERE id=?`)
-      .bind(product.name, product.slug, product.description, product.category, Math.round(product.supplierPrice * 100), Math.round(product.price * 100), Number(product.inStock), Number(product.featured), Number(product.published), JSON.stringify(product.specs), product.published ? "approved" : "draft", id),
+    const columns = await getProductColumns(db);
+    const supplierPriceColumn = columns.has("supplier_price_cents") ? "supplier_price_cents" : "supplier_price";
+    const priceColumn = columns.has("price_cents") ? "price_cents" : "price";
+    const supplierPrice = columns.has("supplier_price_cents") ? Math.round(product.supplierPrice * 100) : product.supplierPrice;
+    const price = columns.has("price_cents") ? Math.round(product.price * 100) : product.price;
+    const updates = ["name=?","slug=?","description=?","category=?",`${supplierPriceColumn}=?`,`${priceColumn}=?`,"in_stock=?","featured=?","published=?","specs=?"];
+    const values:unknown[]=[product.name,product.slug,product.description,product.category,supplierPrice,price,Number(product.inStock),Number(product.featured),Number(product.published),JSON.stringify(product.specs)];
+    if(columns.has("status")){updates.push("status=?");values.push(product.published?"approved":"draft")}
+    values.push(id);
+    const statements = [db.prepare(`UPDATE products SET ${updates.join(",")} WHERE id=?`).bind(...values),
       db.prepare("DELETE FROM product_images WHERE product_id=?").bind(id)];
     product.images.forEach((url, position) => statements.push(db.prepare("INSERT INTO product_images (id,product_id,image_url,position) VALUES (?,?,?,?)").bind(crypto.randomUUID(), id, url, position)));
     await db.batch(statements);

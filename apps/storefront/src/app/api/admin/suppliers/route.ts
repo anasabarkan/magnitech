@@ -31,6 +31,12 @@ export async function POST(request:Request) {
   await db.batch([
     db.prepare("UPDATE wholesaler_profiles SET status=?,rejection_reason=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(status,action==="reject"?(note||null):null,admin?.id??null,id),
   ]);
+  if(action==="approve"){
+    // Legacy D1 uses is_active; newer account schemas use status. Do not alter role
+    // because older users tables enforce a customer/admin role CHECK constraint.
+    try{await db.prepare("UPDATE users SET is_active=1 WHERE id=?").bind(row.user_id).run()}
+    catch{try{await db.prepare("UPDATE users SET status='active' WHERE id=?").bind(row.user_id).run()}catch{/* Some account schemas are already active by default. */}}
+  }
   let notificationSent=false;
   if(action==="approve") {
     try {

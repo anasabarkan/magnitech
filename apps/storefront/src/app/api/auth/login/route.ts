@@ -47,17 +47,27 @@ export async function POST(request: Request) {
     }
   }
   const valid = await passwordMatches(password, user?.password_hash ?? "", user?.password_salt);
-  if (!user || !valid || (user.status ? user.status !== "active" : user.is_active !== 1)) {
+  if (!user || !valid) {
     return Response.json({ error: "Email or password is incorrect." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
-  if (user.role === "wholesaler") {
+  let supplierStatus: string | undefined;
+  try {
     const { results: applications = [] } = await db.prepare("SELECT status FROM wholesaler_profiles WHERE user_id = ? LIMIT 1")
-      .bind(user.id).all<{ status: "pending" | "active" | "rejected" | "suspended" }>();
-    const status = applications[0]?.status;
-    if (status === "pending") return Response.json({ error: "Your wholesaler application is awaiting admin approval." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    if (status !== "active") return Response.json({ error: "Your wholesaler application was not approved. Contact the store for assistance." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+      .bind(user.id).all<{ status: string }>();
+    supplierStatus = applications[0]?.status;
+  } catch {
+    // Supplier tables may not yet be installed; regular customer login remains available.
   }
+  if (supplierStatus === "pending") return Response.json({ error: "Your supplier application is awaiting admin approval." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  if (supplierStatus === "rejected") return Response.json({ error: "Your supplier application was rejected. Contact the store for assistance." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  if (user.role === "wholesaler" && supplierStatus !== "active") {
+    return Response.json({ error: "Your supplier application is not active. Contact the store for assistance." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  if (user.status ? user.status !== "active" : user.is_active !== 1) {
+    return Response.json({ error: "Email or password is incorrect." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
+  if (supplierStatus === "active") user.role = "wholesaler";
   const token = await createSession(db, user.id);
   return Response.json({ user: { id: user.id, email: user.email, role: user.role, firstName: user.first_name ?? null, lastName: user.last_name ?? null } }, {
     headers: { "Set-Cookie": sessionCookie(token, new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" },

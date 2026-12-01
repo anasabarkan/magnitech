@@ -7,11 +7,20 @@ export async function GET() {
   try {
     const db = await getDatabase();
     if (!db) return Response.json({ error: "D1 binding MAGHITECH_DB is not configured" }, { status: 503 });
-    const { results = [] } = await db.prepare(`SELECT p.*, i.image_url
-      FROM products p LEFT JOIN product_images i ON i.product_id = p.id
-      WHERE p.published = 1 AND p.status = 'approved'
-      ORDER BY p.featured DESC, p.name ASC, i.position ASC`)
-      .all<DbProductRow & { image_url: string | null }>();
+    let results: (DbProductRow & { image_url: string | null })[];
+    try {
+      ({ results = [] } = await db.prepare(`SELECT p.*, i.image_url
+        FROM products p LEFT JOIN product_images i ON i.product_id = p.id
+        WHERE p.published = 1 AND p.status = 'approved'
+        ORDER BY p.featured DESC, p.name ASC, i.position ASC`)
+        .all<DbProductRow & { image_url: string | null }>());
+    } catch {
+      // Legacy D1 has no moderation column; its published flag is the visibility gate.
+      ({ results = [] } = await db.prepare(`SELECT p.*, i.image_url
+        FROM products p LEFT JOIN product_images i ON i.product_id = p.id
+        WHERE p.published = 1 ORDER BY p.featured DESC, p.name ASC, i.position ASC`)
+        .all<DbProductRow & { image_url: string | null }>());
+    }
     const grouped = new Map<string, ReturnType<typeof normalizeProduct>>();
     for (const row of results) {
       let product = grouped.get(row.id);

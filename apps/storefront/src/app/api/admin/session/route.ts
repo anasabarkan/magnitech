@@ -28,12 +28,13 @@ export async function POST(request: Request) {
   if (!(await adminPasswordMatches(password, expectedPassword))) return Response.json({ error: "Admin password is incorrect." }, { status: 401 });
   const token = await createAdminSession();
   if (!token) return Response.json({ error: "Admin session is not configured on this Worker." }, { status: 503 });
-  return Response.json({ authenticated: true }, {
+  return Response.json({ authenticated: true, superAdmin: true }, {
     headers: { "Set-Cookie": adminSessionCookie(token, new URL(request.url).protocol === "https:"), "Cache-Control": "no-store" },
   });
 }
 
 export async function DELETE(request: Request) {
+  if (!sameOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
   const secure = new URL(request.url).protocol === "https:";
   const userToken = readSessionToken(request);
   if (userToken) await logoutSession(request);

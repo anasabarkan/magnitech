@@ -1,10 +1,10 @@
-import { hashPassword, isSameOrigin } from "@/lib/auth";
+import { hashPassword, hashPasswordParts, isSameOrigin } from "@/lib/auth";
 import { isValidAdminSession } from "@/lib/admin-session";
 import { getAdminD1Table, quoteD1Identifier } from "@/lib/admin-d1";
 import { getDatabase, type D1Database } from "@/lib/d1";
 
 export const dynamic = "force-dynamic";
-const PROTECTED_COLUMNS = new Set(["password_hash", "token_hash"]);
+const PROTECTED_COLUMNS = new Set(["password_hash", "password_salt", "token_hash"]);
 const MAX_PAGE_SIZE = 100;
 
 type Values = Record<string, unknown>;
@@ -51,6 +51,17 @@ function normalizeValues(input: unknown, columns: NonNullable<Awaited<ReturnType
     }
   }
   return normalized;
+}
+
+/**
+ * The production D1 `users` table stores the salt in `password_salt`, and login
+ * prefers that column when present. Write the salt there when the column exists
+ * (clearing any previous one), otherwise fall back to the packed "salt.hash" form.
+ */
+async function passwordColumns(table: NonNullable<Awaited<ReturnType<typeof getAdminD1Table>>>, password: string): Promise<Values> {
+  if (!table.columns.some((column) => column.name === "password_salt")) return { password_hash: await hashPassword(password) };
+  const { salt, hash } = await hashPasswordParts(password);
+  return { password_salt: salt, password_hash: hash };
 }
 
 function primaryKeyColumn(table: NonNullable<Awaited<ReturnType<typeof getAdminD1Table>>>) {
@@ -106,7 +117,7 @@ export async function POST(request: Request) {
       delete values.updated_at;
       const password = typeof body.password === "string" ? body.password : "";
       if (password.length < 12 || password.length > 128) return Response.json({ error: "Set a password between 12 and 128 characters." }, { status: 400 });
-      values.password_hash = await hashPassword(password);
+      Object.assign(values, await passwordColumns(table, password));
     }
     const names = Object.keys(values);
     const sql = names.length
@@ -142,7 +153,7 @@ export async function PUT(request: Request) {
     }
     if (table.name === "users" && typeof body.password === "string" && body.password.length > 0) {
       if (body.password.length < 12 || body.password.length > 128) return Response.json({ error: "Set a password between 12 and 128 characters." }, { status: 400 });
-      values.password_hash = await hashPassword(body.password);
+      Object.assign(values, await passwordColumns(table, body.password));
     }
     const names = Object.keys(values);
     if (!names.length && table.name !== "users") return Response.json({ error: "There are no changes to save." }, { status: 400 });

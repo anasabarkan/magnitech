@@ -38,7 +38,7 @@ export default function AdminPage() {
   useEffect(() => {
     fetch("/api/admin/session", { cache: "no-store" })
       .then((response) => response.json())
-        .then(async (body) => {
+      .then(async (body) => {
         if (body.authenticated) { setSuperAdmin(body.superAdmin === true); await loadProducts(); }
         else setAuthenticated(false);
       })
@@ -59,6 +59,7 @@ export default function AdminPage() {
   }
 
   async function signOut() {
+    // Also revokes the D1 account session, if any (see DELETE /api/admin/session).
     await fetch("/api/admin/session", { method: "DELETE" });
     setAuthenticated(false); setSuperAdmin(false); setProducts([]);
   }
@@ -132,12 +133,13 @@ export default function AdminPage() {
   if (authenticated === null) return <main className="page-wrap admin-page"><p role="status">Loading admin workspace…</p></main>;
   if (!authenticated) return <main className="page-wrap admin-page admin-login">
     <p className="overline">MAGNITECH ADMIN</p><h1>Sign in<span className="title-period">.</span></h1>
-    <p>Enter the administrator password configured for this Cloudflare Worker.</p>
+    <p>Sign in with the deployment super admin, or use an Admin account created from D1.</p>
     <form className="checkout-form" onSubmit={signIn}>
       <label className="wide">Admin password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
       <button className="button dark-button wide" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
     </form>
     {notice && <p className="notice error" role="alert">{notice}</p>}
+    <p className="auth-switch">Have an Admin account? <a href="/login?redirect=%2Fadmin">Sign in with your Admin account</a></p>
   </main>;
 
   return <main className="page-wrap admin-page">

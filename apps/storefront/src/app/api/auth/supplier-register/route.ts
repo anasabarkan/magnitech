@@ -1,4 +1,4 @@
-import { hashPassword, isCloudflareRateLimited, isSameOrigin } from "@/lib/auth";
+import { hashPasswordParts, isCloudflareRateLimited, isSameOrigin } from "@/lib/auth";
 import { getDatabase, getRuntimeEnv } from "@/lib/d1";
 
 export const dynamic = "force-dynamic";
@@ -11,24 +11,34 @@ export async function POST(request: Request) {
   const body = input as Record<string, unknown>;
   const text = (key: string) => typeof body[key] === "string" ? body[key].trim() : "";
   const email = text("email").toLowerCase(), password = typeof body.password === "string" ? body.password : "";
-  const companyName = text("companyName"), phone = text("phone");
+  const companyName = text("companyName"), contactName = text("contactName"), phone = text("phone");
   const businessAddress = text("businessAddress");
   const businessRegistration = text("businessRegistration");
-  if ([companyName, phone, businessAddress].some((value) => !value)) return Response.json({ error: "Complete all required business details." }, { status: 400 });
-  if (companyName.length > 160 || phone.length > 40 || businessAddress.length > 500 || businessRegistration.length > 120) return Response.json({ error: "One or more fields are too long." }, { status: 400 });
+  if ([companyName, contactName, phone, businessAddress].some((value) => !value)) return Response.json({ error: "Complete all required contact and business details." }, { status: 400 });
+  if (companyName.length > 160 || contactName.length > 140 || phone.length > 40 || businessAddress.length > 500 || businessRegistration.length > 120) return Response.json({ error: "One or more fields are too long." }, { status: 400 });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length === 0 || password.length > 128) return Response.json({ error: "Enter a valid email and a password of 128 characters or fewer." }, { status: 400 });
   if (await isCloudflareRateLimited(request, "REGISTER_RATE_LIMITER", email)) return Response.json({ error: "Too many registration attempts. Please try again later." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
   const db = await getDatabase();
   if (!db) return Response.json({ error: "Supplier database is unavailable." }, { status: 503 });
   const id = crypto.randomUUID(), requestId = crypto.randomUUID();
+  const passwordParts = await hashPasswordParts(password);
+  const passwordHash = `${passwordParts.salt}.${passwordParts.hash}`;
   try {
-    const passwordHash = await hashPassword(password);
-    await db.batch([
-      db.prepare("INSERT INTO users (id,email,password_hash,role,status) VALUES (?,?,?,'wholesaler','active')")
-        .bind(id,email,passwordHash),
-      db.prepare(`INSERT INTO wholesaler_profiles (id,user_id,business_name,legal_name,phone,address,status)
-        VALUES (?,?,?,?,?,?,'pending')`).bind(requestId,id,companyName,businessRegistration || null,phone,businessAddress),
-    ]);
+    const profile = db.prepare(`INSERT INTO wholesaler_profiles (id,user_id,business_name,legal_name,contact_name,phone,address,status)
+      VALUES (?,?,?,?,?,?,?,'pending')`).bind(requestId,id,companyName,businessRegistration || null,contactName,phone,businessAddress);
+    try {
+      await db.batch([db.prepare("INSERT INTO users (id,email,password_hash,role,status) VALUES (?,?,?,'wholesaler','active')")
+        .bind(id,email,passwordHash), profile]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!/no column named|has no column named|check constraint failed/i.test(message)) throw error;
+      // Older D1 schemas restrict users.role to customer/admin and store a separate salt.
+      // Keep the account disabled until approval; the application row grants supplier role.
+      const nameParts = contactName.split(/\s+/, 2);
+      await db.batch([db.prepare(`INSERT INTO users (id,email,first_name,last_name,password_salt,password_hash,role,is_active)
+        VALUES (?,?,?,?,?,?, 'customer', 0)`)
+        .bind(id,email,nameParts[0] ?? "Supplier",nameParts[1] ?? "",passwordParts.salt,passwordParts.hash), profile]);
+    }
     let notificationSent = false;
     try {
       const env = await getRuntimeEnv();
@@ -43,6 +53,7 @@ export async function POST(request: Request) {
             _subject: `MAGNITECH supplier application pending — ${companyName}`,
             _template: "table",
             type: "New supplier registration",
+            contactName,
             email,
             companyName,
             phone,
@@ -65,6 +76,9 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : "Could not submit application.";
     console.error("Supplier registration failed", error);
     if (/unique|constraint/i.test(message)) return Response.json({ error: "An account or supplier application already exists for this email." }, { status: 409 });
+    if (/no such table:\s*wholesaler_profiles|no such column/i.test(message)) {
+      return Response.json({ error: "Supplier registration is not enabled on this D1 database yet. Apply the pending supplier database migrations, then try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json({ error: "Could not submit application. Please try again." }, { status: 500 });
   }
 }
