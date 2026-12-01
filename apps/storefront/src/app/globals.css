@@ -175,3 +175,11 @@ body.cart-drawer-open{overflow:hidden}
 @media(max-width:760px){.account-page{padding-top:42px;padding-bottom:64px}.account-layout{grid-template-columns:1fr;gap:24px;padding-top:22px}.account-side-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.account-side-nav a{border:1px solid var(--line);padding:11px;font-size:11px}.account-form .auth-form-row{grid-template-columns:1fr;gap:18px}.account-orders article{grid-template-columns:1fr auto}.account-orders article>div{grid-column:1/-1}.account-address-list article{align-items:flex-start}.account-wishlist article{grid-template-columns:82px minmax(0,1fr)}.account-wishlist-image{height:82px}}
 .supplier-portal-actions{display:grid;gap:11px;margin-top:26px}.supplier-portal-actions .button{width:100%;min-height:50px;margin:0}.supplier-portal-card .login-admin-note{margin-top:19px}.supplier-portal-aside{background:linear-gradient(145deg,#181d18,#252b23 65%,#41493c)}.supplier-portal-aside p em{color:#d8f56a}
 .admin-user-page .login-copy{max-width:620px;margin:0 0 28px;color:var(--muted);line-height:1.8}.admin-user-card{max-width:760px;padding:28px;border:1px solid var(--line);background:var(--surface,var(--paper))}.admin-user-card h2{font:26px var(--display);margin:0 0 12px}.admin-user-card>p{line-height:1.7}.admin-user-card .auth-form-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}.admin-user-card .notice{margin:0}.admin-user-page>.shop-top{align-items:center}@media(max-width:680px){.admin-user-card{padding:18px}.admin-user-card .auth-form-row{grid-template-columns:1fr;gap:12px}.admin-user-page>.shop-top{align-items:flex-end}}
+
+/* Language switcher (FR / EN) */
+.language-switcher{display:inline-flex;align-items:center;border:1px solid var(--line,rgba(0,0,0,.14));border-radius:999px;padding:2px}
+.language-switcher button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:10px;font-weight:600;letter-spacing:.08em;padding:5px 8px;border-radius:999px;cursor:pointer;opacity:.55}
+.language-switcher button.active{background:var(--ink);color:var(--paper,#fff);opacity:1}
+.language-switcher button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:680px){.language-switcher button{font-size:9px;padding:4px 6px}}
+:root[data-theme="dark"] .language-switcher{border-color:rgba(255,255,255,.18)}

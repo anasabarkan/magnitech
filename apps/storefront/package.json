@@ -10,8 +10,7 @@
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "db:migrate:local": "wrangler d1 migrations apply maghitech-db --local",
     "db:migrate": "wrangler d1 migrations apply maghitech-db --remote",
-    "db:pull": "node scripts/db-pull.mjs",
-    "db:seed:mock": "node scripts/db-seed-mock.mjs"
+    "db:pull": "node scripts/db-pull.mjs"
   },
   "dependencies": {
     "@maghitech/api-client": "workspace:*",

@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/components/store-provider";
 import { readJsonResponse } from "@/lib/api-response";
+import { useT } from "@/i18n/client";
 
 export function LoginOptions() {
   const router = useRouter();
+  const t = useT();
   const { setAuthenticatedUser } = useStore();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,12 +38,13 @@ export function LoginOptions() {
 
   return <>
   <form className="auth-form" onSubmit={submit}>
-    <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-    <label>Password<input name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
-    <div className="auth-login-extras"><span>Sessions stay active for 7 days.</span><a href="mailto:abarkaneanass.engineer@gmail.com?subject=MAGNITECH%20account%20access">Forgot password?</a></div>
-    {error && <p className="auth-error" role="alert">{error}</p>}
-    <button className="button dark-button" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign In"}<span>↗</span></button>
-    <p className="login-admin-note">Admin access is granted separately by the store owner.</p>
+    <label>{t("Email")}<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+    <label>{t("Password")}<input name="password" type="password" autoComplete="current-password" maxLength={128} required /></label>
+    <div className="auth-login-extras"><span>{t("Sessions stay active for 7 days.")}</span><a href="mailto:abarkaneanass.engineer@gmail.com?subject=MAGNITECH%20account%20access">{t("Forgot password?")}</a></div>
+    {error && <p className="auth-error" role="alert">{t(error)}</p>}
+    <button className="button dark-button" type="submit" disabled={busy}>{busy ? t("Signing in…") : t("Sign In")}<span>↗</span></button>
+    <p className="login-admin-note">{t("Admin access is granted separately by the store owner.")}</p>
+
   </form>
   </>;
 }

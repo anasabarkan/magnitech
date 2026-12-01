@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatPrice, type Product } from "@/lib/products";
 import { useStore } from "@/components/store-provider";
+import { useT } from "@/i18n/client";
 
 const blankProduct = (): Product => ({
   id: "", name: "", slug: "", description: "", category: "Computing", images: [],
@@ -15,6 +16,7 @@ function slugify(value: string) {
 }
 
 export default function AdminPage() {
+  const t = useT();
   const { setProducts: setStoreProducts } = useStore();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [superAdmin, setSuperAdmin] = useState(false);
@@ -79,7 +81,7 @@ export default function AdminPage() {
       const parsed: unknown = JSON.parse(specsText);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.values(parsed).some((value) => typeof value !== "string")) throw new Error();
       specs = parsed as Record<string, string>;
-    } catch { setNotice("Specifications must be a JSON object with text values."); setBusy(false); return; }
+    } catch { setNotice(t("Specifications must be a JSON object with text values.")); setBusy(false); return; }
     const payload: Product = {
       ...editing,
       name,
@@ -100,7 +102,7 @@ export default function AdminPage() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not save product");
-      await loadProducts(); setEditing(null); setNotice("Product saved to D1.");
+      await loadProducts(); setEditing(null); setNotice(t("Product saved to D1."));
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save product"); }
     finally { setBusy(false); }
   }
@@ -113,67 +115,68 @@ export default function AdminPage() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not update publication");
-      await loadProducts(); setNotice(product.published ? "Product unpublished." : "Product published.");
+      await loadProducts(); setNotice(product.published ? t("Product unpublished.") : t("Product published."));
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not update publication"); }
     finally { setBusy(false); }
   }
 
   async function deleteProduct(product: Product) {
-    if (!window.confirm(`Delete “${product.name}” permanently?`)) return;
+    if (!window.confirm(t("Delete “{name}” permanently?", { name: product.name }))) return;
     setBusy(true); setNotice("");
     try {
       const response = await fetch(`/api/admin/products/${encodeURIComponent(product.id)}`, { method: "DELETE" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not delete product");
-      await loadProducts(); setNotice("Product deleted from D1.");
+      await loadProducts(); setNotice(t("Product deleted from D1."));
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not delete product"); }
     finally { setBusy(false); }
   }
 
-  if (authenticated === null) return <main className="page-wrap admin-page"><p role="status">Loading admin workspace…</p></main>;
+  if (authenticated === null) return <main className="page-wrap admin-page"><p role="status">{t("Loading admin workspace…")}</p></main>;
   if (!authenticated) return <main className="page-wrap admin-page admin-login">
-    <p className="overline">MAGNITECH ADMIN</p><h1>Sign in<span className="title-period">.</span></h1>
-    <p>Sign in with the deployment super admin, or use an Admin account created from D1.</p>
+    <p className="overline">{t("MAGNITECH ADMIN")}</p><h1>{t("Sign in")}<span className="title-period">.</span></h1>
+    <p>{t("Sign in with the deployment super admin, or use an Admin account created from D1.")}</p>
     <form className="checkout-form" onSubmit={signIn}>
-      <label className="wide">Admin password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
-      <button className="button dark-button wide" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+      <label className="wide">{t("Admin password")}<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+      <button className="button dark-button wide" disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</button>
     </form>
-    {notice && <p className="notice error" role="alert">{notice}</p>}
-    <p className="auth-switch">Have an Admin account? <a href="/login?redirect=%2Fadmin">Sign in with your Admin account</a></p>
+    {notice && <p className="notice error" role="alert">{t(notice)}</p>}
+    <p className="auth-switch">{t("Have an Admin account?")} <a href="/login?redirect=%2Fadmin">{t("Sign in with your Admin account")}</a></p>
   </main>;
 
   return <main className="page-wrap admin-page">
-    <div className="shop-top"><div><p className="overline">D1 PRODUCT CATALOG</p><h1>Product<br/><em>management.</em></h1></div>
-      <div className="admin-actions"><a className="text-button" href="/root">D1 schema</a>{superAdmin&&<a className="button dark-button" href="/admin/admins">Manage admins</a>}<a className="button dark-button" href="/admin/suppliers">Review resellers</a><a className="button dark-button" href="/admin/products">Review product proposals</a><button className="button dark-button" onClick={() => openEditor(blankProduct())}>+ Add product</button><button className="text-button" onClick={signOut}>Sign out</button></div>
+    <div className="shop-top"><div><p className="overline">{t("D1 PRODUCT CATALOG")}</p><h1>{t("Product")}<br/><em>{t("management.")}</em></h1></div>
+      <div className="admin-actions"><a className="text-button" href="/root">{t("D1 schema")}</a>{superAdmin&&<a className="button dark-button" href="/admin/admins">{t("Manage admins")}</a>}<a className="button dark-button" href="/admin/suppliers">{t("Review resellers")}</a><a className="button dark-button" href="/admin/products">{t("Review product proposals")}</a><button className="button dark-button" onClick={() => openEditor(blankProduct())}>+ {t("Add product")}</button><button className="text-button" onClick={signOut}>{t("Sign out")}</button></div>
     </div>
-    <div className="local-banner">Changes are saved directly to the Cloudflare D1 catalog.</div>
-    {notice && <p className="notice" role="status">{notice}</p>}
-    {products.length === 0 ? <p className="notice">No products in D1 yet. Add your first product.</p> : <div className="admin-table">
-      <div className="admin-row admin-head"><span>PRODUCT</span><span>CATEGORY</span><span>SUPPLIER</span><span>SELLING</span><span>MARGIN</span><span>STATUS</span><span>ACTIONS</span></div>
+    <div className="local-banner">{t("Changes are saved directly to the Cloudflare D1 catalog.")}</div>
+    {notice && <p className="notice" role="status">{t(notice)}</p>}
+    {products.length === 0 ? <p className="notice">{t("No products in D1 yet. Add your first product.")}</p> : <div className="admin-table">
+      <div className="admin-row admin-head"><span>{t("PRODUCT")}</span><span>{t("CATEGORY")}</span><span>{t("SUPPLIER")}</span><span>{t("SELLING")}</span><span>{t("MARGIN")}</span><span>{t("STATUS")}</span><span>{t("ACTIONS")}</span></div>
       {products.map((product) => <div className="admin-row" key={product.id}>
         <div className="admin-product"><span><b>{product.name}</b><small>/{product.slug}</small></span></div>
-        <span>{product.category}</span><span>{formatPrice(product.supplierPrice)}</span><span>{formatPrice(product.price)}</span>
+        <span>{t(product.category)}</span><span>{formatPrice(product.supplierPrice)}</span><span>{formatPrice(product.price)}</span>
         <span>{formatPrice(product.price - product.supplierPrice)} <small>({product.price ? Math.round((product.price - product.supplierPrice) / product.price * 100) : 0}%)</small></span>
-        <span className={product.published ? "status-live" : "status-draft"}>{product.published ? "Published" : "Draft"}</span>
-        <div className="row-actions"><button disabled={busy} onClick={() => openEditor(product)}>Edit</button><button disabled={busy} onClick={() => void togglePublished(product)}>{product.published ? "Unpublish" : "Publish"}</button><button disabled={busy} className="delete-action" onClick={() => void deleteProduct(product)}>Delete</button></div>
+        <span className={product.published ? "status-live" : "status-draft"}>{product.published ? t("Published") : t("Draft")}</span>
+        <div className="row-actions"><button disabled={busy} onClick={() => openEditor(product)}>{t("Edit")}</button><button disabled={busy} onClick={() => void togglePublished(product)}>{product.published ? t("Unpublish") : t("Publish")}</button><button disabled={busy} className="delete-action" onClick={() => void deleteProduct(product)}>{t("Delete")}</button></div>
       </div>)}
     </div>}
     {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}>
-      <section className="edit-modal"><div className="modal-title"><div><p className="overline">PRODUCT DETAILS</p><h2>{editing.id ? "Edit product" : "New product"}</h2></div><button onClick={() => setEditing(null)} aria-label="Close">×</button></div>
+      <section className="edit-modal"><div className="modal-title"><div><p className="overline">{t("PRODUCT DETAILS")}</p><h2>{editing.id ? t("Edit product") : t("New product")}</h2></div><button onClick={() => setEditing(null)} aria-label={t("Close")}>×</button></div>
         <form className="form-grid" onSubmit={saveProduct}>
-          <label>Product name<input name="name" defaultValue={editing.name} required maxLength={160}/></label>
-          <label>Slug<input name="slug" defaultValue={editing.slug} maxLength={180}/></label>
-          <label>Category<input name="category" defaultValue={editing.category} required maxLength={80}/></label>
-          <label>Supplier price (€)<input name="supplierPrice" type="number" min="0" step="0.01" defaultValue={editing.supplierPrice} required/></label>
-          <label>Selling price (€)<input name="price" type="number" min="0" step="0.01" defaultValue={editing.price} required/></label>
-          <div className="margin-box">Expected margin <b>{formatPrice(editing.price - editing.supplierPrice)}</b></div>
-          <label className="wide">Description<textarea name="description" rows={3} defaultValue={editing.description} maxLength={5000}/></label>
-          <label className="wide">Image URLs <span>(one HTTP(S) URL per line)</span><textarea name="images" rows={3} defaultValue={editing.images.join("\n")}/></label>
-          <label className="wide">Specifications <span>(JSON object with text values)</span><textarea rows={4} value={specsText} onChange={(event) => setSpecsText(event.target.value)}/></label>
-          <label className="check"><input name="inStock" type="checkbox" defaultChecked={editing.inStock}/> In stock</label>
-          <label className="check"><input name="featured" type="checkbox" defaultChecked={editing.featured}/> Featured</label>
-          <label className="check"><input name="published" type="checkbox" defaultChecked={editing.published}/> Published</label>
-          <div className="wide modal-buttons"><button type="button" className="text-button" onClick={() => setEditing(null)}>Cancel</button><button type="submit" className="button dark-button" disabled={busy}>{busy ? "Saving…" : "Save to D1"}</button></div>
+          <label>{t("Product name")}<input name="name" defaultValue={editing.name} required maxLength={160}/></label>
+          <label>{t("Slug")}<input name="slug" defaultValue={editing.slug} maxLength={180}/></label>
+          <label>{t("Category")}<input name="category" defaultValue={editing.category} required maxLength={80}/></label>
+          <label>{t("Supplier price (€)")}<input name="supplierPrice" type="number" min="0" step="0.01" defaultValue={editing.supplierPrice} required/></label>
+          <label>{t("Selling price (€)")}<input name="price" type="number" min="0" step="0.01" defaultValue={editing.price} required/></label>
+          <div className="margin-box">{t("Expected margin")} <b>{formatPrice(editing.price - editing.supplierPrice)}</b></div>
+          <label className="wide">{t("Description")}<textarea name="description" rows={3} defaultValue={editing.description} maxLength={5000}/></label>
+          <label className="wide">{t("Image URLs")} <span>{t("(one HTTP(S) URL per line)")}</span><textarea name="images" rows={3} defaultValue={editing.images.join("\n")}/></label>
+          <label className="wide">{t("Specifications")} <span>{t("(JSON object with text values)")}</span><textarea rows={4} value={specsText} onChange={(event) => setSpecsText(event.target.value)}/></label>
+          <label className="check"><input name="inStock" type="checkbox" defaultChecked={editing.inStock}/> {t("In stock")}</label>
+          <label className="check"><input name="featured" type="checkbox" defaultChecked={editing.featured}/> {t("Featured")}</label>
+          <label className="check"><input name="published" type="checkbox" defaultChecked={editing.published}/> {t("Published")}</label>
+          <div className="wide modal-buttons"><button type="button" className="text-button" onClick={() => setEditing(null)}>{t("Cancel")}</button><button type="submit" className="button dark-button" disabled={busy}>{busy ? t("Saving…") : t("Save to D1")}</button>
+</div>
         </form>
       </section>
     </div>}

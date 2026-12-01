@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/components/store-provider";
 import { readJsonResponse } from "@/lib/api-response";
+import { useT } from "@/i18n/client";
 
 export function RegisterForm() {
   const router = useRouter();
+  const t = useT();
   const { setAuthenticatedUser } = useStore();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,13 +45,14 @@ export function RegisterForm() {
   }
 
   return <form className="auth-form" onSubmit={submit}>
-    <div className="auth-form-row"><label>First name<input name="firstName" autoComplete="given-name" maxLength={100} required /></label><label>Last name<input name="lastName" autoComplete="family-name" maxLength={100} required /></label></div>
-    <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-    <label>Password<input name="password" type="password" autoComplete="new-password" maxLength={128} required /></label>
-    <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={128} required /></label>
-    <label className="auth-consent"><input name="acceptedTerms" type="checkbox" required /> I agree to the <a href="/legal">Terms and Conditions</a>.</label>
-    {error && <p className="auth-error" role="alert">{error}</p>}
-    <button className="button dark-button" type="submit" disabled={busy}>{busy ? "Creating account…" : "Sign Up"}<span>↗</span></button>
-    <p className="login-admin-note">New accounts start with the customer role. Admin access is assigned separately.</p>
+    <div className="auth-form-row"><label>{t("First name")}<input name="firstName" autoComplete="given-name" maxLength={100} required /></label><label>{t("Last name")}<input name="lastName" autoComplete="family-name" maxLength={100} required /></label></div>
+    <label>{t("Email")}<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+    <label>{t("Password")}<input name="password" type="password" autoComplete="new-password" maxLength={128} required /></label>
+    <label>{t("Confirm password")}<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={128} required /></label>
+    <label className="auth-consent"><input name="acceptedTerms" type="checkbox" required /> {t("I agree to the")} <a href="/legal">{t("Terms and Conditions")}</a>.</label>
+    {error && <p className="auth-error" role="alert">{t(error)}</p>}
+    <button className="button dark-button" type="submit" disabled={busy}>{busy ? t("Creating account…") : t("Sign Up")}<span>↗</span></button>
+    <p className="login-admin-note">{t("New accounts start with the customer role. Admin access is assigned separately.")}</p>
+
   </form>;
 }

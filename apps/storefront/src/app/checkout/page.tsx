@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { useStore } from "@/components/store-provider";
 import { formatPrice } from "@/lib/products";
 import type { CheckoutDetails } from "@/lib/payment";
+import { useT } from "@/i18n/client";
 
 export default function CheckoutPage() {
+  const t = useT();
   const { cart, products, clear } = useStore();
   const router = useRouter();
   const [message, setMessage] = useState("");
@@ -47,35 +49,36 @@ export default function CheckoutPage() {
     }
   }
 
-  if (!total) return <main className="page-wrap empty"><h1>Your shopping cart is empty.</h1><Link href="/shop" className="button dark-button">Continue Shopping ↗</Link></main>;
+  if (!total) return <main className="page-wrap empty"><h1>{t("Your shopping cart is empty.")}</h1><Link href="/shop" className="button dark-button">{t("Continue Shopping")} ↗</Link></main>;
 
   return <main className="page-wrap checkout-layout">
     <div>
-      <p className="overline">CHECKOUT · STEP 01</p>
-      <h1>Delivery details<span className="title-period">.</span></h1>
-      <p>Submit your order request. We will save it securely and notify the store so we can confirm availability and follow up about payment.</p>
+      <p className="overline">{t("CHECKOUT · STEP 01")}</p>
+      <h1>{t("Delivery details")}<span className="title-period">.</span></h1>
+      <p>{t("Submit your order request. We will save it securely and notify the store so we can confirm availability and follow up about payment.")}</p>
       <form className="checkout-form" onSubmit={submit}>
-        <label>First name<input name="firstName" autoComplete="given-name" required/></label>
-        <label>Last name<input name="lastName" autoComplete="family-name" required/></label>
-        <label className="wide">Email<input name="email" type="email" autoComplete="email" required/></label>
-        <label>Phone<input name="phone" type="tel" autoComplete="tel" required/></label>
-        <label>Country<input name="country" autoComplete="country-name" placeholder="France or FR" required/></label>
-        <label className="wide">Full address<input name="address" autoComplete="street-address" required/></label>
-        <label>City<input name="city" autoComplete="address-level2" required/></label>
-        <label>Postal code<input name="postalCode" autoComplete="postal-code" required/></label>
-        <label className="wide">Delivery instructions <span>(optional)</span><textarea name="instructions" rows={3}/></label>
-        <label className="wide order-consent"><input type="checkbox" name="orderConsent" required/> I agree to send these details to MAGNITECH to process my order request.</label>
-        <button className="button dark-button wide" disabled={busy}>{busy ? "Saving order request…" : "Submit order request"}<span>↗</span></button>
+        <label>{t("First name")}<input name="firstName" autoComplete="given-name" required/></label>
+        <label>{t("Last name")}<input name="lastName" autoComplete="family-name" required/></label>
+        <label className="wide">{t("Email")}<input name="email" type="email" autoComplete="email" required/></label>
+        <label>{t("Phone")}<input name="phone" type="tel" autoComplete="tel" required/></label>
+        <label>{t("Country")}<input name="country" autoComplete="country-name" placeholder={t("France or FR")} required/></label>
+        <label className="wide">{t("Full address")}<input name="address" autoComplete="street-address" required/></label>
+        <label>{t("City")}<input name="city" autoComplete="address-level2" required/></label>
+        <label>{t("Postal code")}<input name="postalCode" autoComplete="postal-code" required/></label>
+        <label className="wide">{t("Delivery instructions")} <span>{t("(optional)")}</span><textarea name="instructions" rows={3}/></label>
+        <label className="wide order-consent"><input type="checkbox" name="orderConsent" required/> {t("I agree to send these details to MAGNITECH to process my order request.")}</label>
+        <button className="button dark-button wide" disabled={busy}>{busy ? t("Saving order request…") : t("Submit order request")}<span>↗</span></button>
       </form>
-      {message && <p className="notice error" role="alert">{message}</p>}
-      <p className="fine-print">Submitting creates an unpaid order request only. We’ll contact you to confirm the order and arrange payment; no payment is taken on this page.</p>
+      {message && <p className="notice error" role="alert">{t(message)}</p>}
+      <p className="fine-print">{t("Submitting creates an unpaid order request only. We’ll contact you to confirm the order and arrange payment; no payment is taken on this page.")}</p>
     </div>
     <aside className="summary">
-      <p className="overline">ORDER SUMMARY</p>
+      <p className="overline">{t("ORDER SUMMARY")}</p>
       {items.map((product) => <div key={product.id}><span>{product.name} × {cart[product.id]}</span><b>{formatPrice(product.price * cart[product.id])}</b></div>)}
-      <div><span>Delivery</span><span>{total >= 55 ? "Free" : "Confirmed with your order"}</span></div>
-      <div className="summary-total"><b>Total</b><b>{formatPrice(total)}</b></div>
-      <p className="fine-print">This is an order request total. Payment will be arranged separately after the store contacts you.</p>
+      <div><span>{t("Delivery")}</span><span>{total >= 55 ? t("Free") : t("Confirmed with your order")}</span></div>
+      <div className="summary-total"><b>{t("Total")}</b><b>{formatPrice(total)}</b></div>
+      <p className="fine-print">{t("This is an order request total. Payment will be arranged separately after the store contacts you.")}</p>
+
     </aside>
   </main>;
 }
