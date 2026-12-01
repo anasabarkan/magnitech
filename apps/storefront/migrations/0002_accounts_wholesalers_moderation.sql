@@ -48,16 +48,15 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_user_expiry
 
 ALTER TABLE products ADD COLUMN wholesaler_id TEXT
   REFERENCES wholesaler_profiles(id) ON DELETE RESTRICT;
-ALTER TABLE products ADD COLUMN status TEXT NOT NULL DEFAULT 'draft'
+ALTER TABLE products ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'
   CHECK (status IN ('draft', 'pending_review', 'approved', 'rejected', 'archived'));
 ALTER TABLE products ADD COLUMN reviewed_by TEXT
   REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE products ADD COLUMN reviewed_at TEXT;
 ALTER TABLE products ADD COLUMN rejection_reason TEXT;
 
--- Preserve the current catalog while making the new moderation state explicit.
-UPDATE products
-SET status = CASE WHEN published = 1 THEN 'approved' ELSE 'draft' END;
+-- Existing rows are left untouched. The published flag remains the public visibility gate.
+-- New supplier submissions explicitly set pending_review and published=0.
 
 CREATE INDEX IF NOT EXISTS idx_products_wholesaler_status
   ON products(wholesaler_id, status);

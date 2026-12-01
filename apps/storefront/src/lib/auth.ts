@@ -106,6 +106,24 @@ export async function findCurrentUser(token: string | null, db?: D1Database | nu
   const database = db ?? await getDatabase();
   if (!database) return null;
   const tokenHash = await sha256(token);
+  const applyLegacySupplierRole = async (user: AuthUser | undefined): Promise<AuthUser | null> => {
+    if (!user) return null;
+    // Legacy D1 accounts cannot store the wholesaler role (its CHECK constraint
+    // only permits customer/admin). An approved profile is the role authority.
+    try {
+      const { results: profiles = [] } = await database.prepare(
+        "SELECT id,status FROM wholesaler_profiles WHERE user_id=? LIMIT 1",
+      ).bind(user.id).all<{ id: string; status: string }>();
+      const profile = profiles[0];
+      if (profile?.status === "active") {
+        user.role = "wholesaler";
+        user.wholesalerId = profile.id;
+      }
+    } catch {
+      // Older D1 databases without supplier support keep existing customer auth working.
+    }
+    return user;
+  };
   try {
     const { results = [] } = await database.prepare(`
       SELECT u.id, u.email, u.role, u.status, wp.id AS wholesalerId, u.first_name AS firstName, u.last_name AS lastName
@@ -127,14 +145,26 @@ export async function findCurrentUser(token: string | null, db?: D1Database | nu
       `).bind(tokenHash, new Date().toISOString()).all<AuthUser>();
       return results[0] ?? null;
     } catch {
-      // Existing Magnitech D1 instances use auth_sessions and is_active.
-      const { results = [] } = await database.prepare(`
-        SELECT u.id, u.email, u.role, 'active' AS status, NULL AS wholesalerId,
-          u.first_name AS firstName, u.last_name AS lastName
-        FROM auth_sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1 LIMIT 1
-      `).bind(tokenHash, Math.floor(Date.now() / 1000)).all<AuthUser>();
-      return results[0] ?? null;
+      try {
+        // A supplier migration can add modern sessions while retaining the legacy
+        // users table (without a status column). Support that mixed schema too.
+        const { results = [] } = await database.prepare(`
+          SELECT u.id, u.email, u.role, 'active' AS status, NULL AS wholesalerId,
+            u.first_name AS firstName, u.last_name AS lastName
+          FROM user_sessions s JOIN users u ON u.id = s.user_id
+          WHERE s.token_hash = ? AND s.expires_at > ? AND s.revoked_at IS NULL AND u.is_active = 1 LIMIT 1
+        `).bind(tokenHash, new Date().toISOString()).all<AuthUser>();
+        return applyLegacySupplierRole(results[0]);
+      } catch {
+        // Existing Magnitech D1 instances use auth_sessions and is_active.
+        const { results = [] } = await database.prepare(`
+          SELECT u.id, u.email, u.role, 'active' AS status, NULL AS wholesalerId,
+            u.first_name AS firstName, u.last_name AS lastName
+          FROM auth_sessions s JOIN users u ON u.id = s.user_id
+          WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1 LIMIT 1
+        `).bind(tokenHash, Math.floor(Date.now() / 1000)).all<AuthUser>();
+        return applyLegacySupplierRole(results[0]);
+      }
     }
   }
 }

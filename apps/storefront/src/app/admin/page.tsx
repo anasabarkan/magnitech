@@ -17,6 +17,7 @@ function slugify(value: string) {
 export default function AdminPage() {
   const { setProducts: setStoreProducts } = useStore();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [superAdmin, setSuperAdmin] = useState(false);
   const [password, setPassword] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
@@ -38,7 +39,7 @@ export default function AdminPage() {
     fetch("/api/admin/session", { cache: "no-store" })
       .then((response) => response.json())
       .then(async (body) => {
-        if (body.authenticated) await loadProducts();
+        if (body.authenticated) { setSuperAdmin(body.superAdmin === true); await loadProducts(); }
         else setAuthenticated(false);
       })
       .catch(() => { setAuthenticated(false); setNotice("Could not connect to the admin service."); });
@@ -52,13 +53,16 @@ export default function AdminPage() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Sign in failed");
-      setPassword(""); await loadProducts();
+      setPassword(""); setSuperAdmin(true); await loadProducts();
     } catch (error) { setNotice(error instanceof Error ? error.message : "Sign in failed"); }
     finally { setBusy(false); }
   }
 
   async function signOut() {
-    await fetch("/api/admin/session", { method: "DELETE" });
+    await Promise.all([
+      fetch("/api/admin/session", { method: "DELETE" }),
+      fetch("/api/auth/logout", { method: "POST" }),
+    ]);
     setAuthenticated(false); setProducts([]);
   }
 
@@ -131,17 +135,18 @@ export default function AdminPage() {
   if (authenticated === null) return <main className="page-wrap admin-page"><p role="status">Loading admin workspace…</p></main>;
   if (!authenticated) return <main className="page-wrap admin-page admin-login">
     <p className="overline">MAGNITECH ADMIN</p><h1>Sign in<span className="title-period">.</span></h1>
-    <p>Enter the administrator password configured for this Cloudflare Worker.</p>
+    <p>Sign in with the deployment super admin, or use an Admin account created from D1.</p>
     <form className="checkout-form" onSubmit={signIn}>
       <label className="wide">Admin password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
       <button className="button dark-button wide" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
     </form>
     {notice && <p className="notice error" role="alert">{notice}</p>}
+    <p className="auth-switch">Have an Admin account? <a href="/login?redirect=%2Fadmin">Sign in with your Admin account</a></p>
   </main>;
 
   return <main className="page-wrap admin-page">
     <div className="shop-top"><div><p className="overline">D1 PRODUCT CATALOG</p><h1>Product<br/><em>management.</em></h1></div>
-      <div className="admin-actions"><a className="text-button" href="/root">D1 schema</a><button className="button dark-button" onClick={() => openEditor(blankProduct())}>+ Add product</button><button className="text-button" onClick={signOut}>Sign out</button></div>
+      <div className="admin-actions">{superAdmin&&<a className="text-button" href="/admin/users">Create Admin account</a>}<a className="text-button" href="/admin/suppliers">Supplier requests</a><a className="text-button" href="/admin/products">Product approvals</a><a className="text-button" href="/root">D1 schema</a><button className="button dark-button" onClick={() => openEditor(blankProduct())}>+ Add product</button><button className="text-button" onClick={signOut}>Sign out</button></div>
     </div>
     <div className="local-banner">Changes are saved directly to the Cloudflare D1 catalog.</div>
     {notice && <p className="notice" role="status">{notice}</p>}

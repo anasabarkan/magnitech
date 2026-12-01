@@ -1,3 +1,5 @@
+import type { D1Database } from "@/lib/d1";
+
 export type DbProductRow = {
   id: string;
   name: string;
@@ -6,6 +8,8 @@ export type DbProductRow = {
   category: string;
   supplier_price_cents: number;
   price_cents: number;
+  supplier_price?: number;
+  price?: number;
   in_stock: number;
   featured: number;
   published: number;
@@ -34,13 +38,20 @@ export function normalizeProduct(row: DbProductRow & { image_url?: string | null
   } catch { /* Use an empty specification list for malformed legacy data. */ }
   return {
     id: row.id, name: row.name, slug: row.slug, description: row.description, category: row.category,
-    supplierPrice: Number(row.supplier_price_cents) / 100, price: Number(row.price_cents) / 100, inStock: Boolean(row.in_stock),
+    supplierPrice: Number(row.supplier_price_cents ?? Number(row.supplier_price) * 100) / 100,
+    price: Number(row.price_cents ?? Number(row.price) * 100) / 100, inStock: Boolean(row.in_stock),
     featured: Boolean(row.featured), published: Boolean(row.published), specs,
     status: row.status ?? (row.published ? "approved" : "draft"),
     approvalStatus: row.status === "pending_review" ? "pending" : row.status === "approved" ? "approved" : row.status === "archived" ? "archived" : "pending",
     wholesalerId: row.wholesaler_id ?? null,
     images: row.image_url ? [row.image_url] : [],
   };
+}
+
+type ProductColumn = { name: string };
+export async function getProductColumns(db: D1Database): Promise<Set<string>> {
+  const { results = [] } = await db.prepare("PRAGMA table_info(products)").all<ProductColumn>();
+  return new Set(results.map((column) => column.name));
 }
 
 export function productFromBody(value: unknown): StoreProduct {

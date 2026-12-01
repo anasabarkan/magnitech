@@ -1,6 +1,5 @@
+import { findCurrentUser, readSessionToken } from "@/lib/auth";
 import { getAdminSettings } from "@/lib/d1";
-
-export { requireAdmin } from "@/lib/auth";
 
 export const ADMIN_COOKIE = "magnitech_admin";
 const SESSION_SECONDS = 60 * 60 * 12;
@@ -64,6 +63,14 @@ export function sameOrigin(request: Request): boolean {
   } catch {
     return false;
   }
+}
+
+/** Admin APIs accept either an admin account session or the configured admin-password session. */
+export async function requireAdmin(request: Request): Promise<Response | null> {
+  const user = await findCurrentUser(readSessionToken(request));
+  if (user?.role === "admin" || await isValidAdminSession(request)) return null;
+  if (user) return Response.json({ error: "Administrator access required" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ error: "Authentication required" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function passwordMatches(input: string, expected: string): Promise<boolean> {

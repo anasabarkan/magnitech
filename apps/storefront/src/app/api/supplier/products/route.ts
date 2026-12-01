@@ -1,6 +1,6 @@
 import { getDatabase } from "@/lib/d1";
 import { isSameOrigin } from "@/lib/auth";
-import { normalizeProduct, productFromBody, type DbProductRow } from "@/lib/product-records";
+import { getProductColumns, normalizeProduct, productFromBody, type DbProductRow } from "@/lib/product-records";
 import { requireApprovedSupplier } from "@/lib/supplier-auth";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +30,15 @@ export async function POST(request: Request) {
   try {
     const product = productFromBody(await request.json());
     product.id = crypto.randomUUID(); product.published = false; product.featured = false; product.status = "pending_review"; product.wholesalerId = access.user.wholesalerId ?? null;
-    const statements = [db.prepare(`INSERT INTO products (id,name,slug,description,category,supplier_price_cents,price_cents,in_stock,featured,published,specs,wholesaler_id,status)
-      VALUES (?,?,?,?,?,?,?,?,0,0,?,?,'pending_review')`).bind(product.id,product.name,product.slug,product.description,product.category,Math.round(product.supplierPrice*100),Math.round(product.price*100),Number(product.inStock),JSON.stringify(product.specs),access.user.wholesalerId)];
+    const columns = await getProductColumns(db);
+    if (!columns.has("wholesaler_id") || !columns.has("status")) return Response.json({ error: "Supplier product moderation is not installed on this D1 database. Apply the non-destructive supplier schema migration first." }, { status: 503 });
+    const supplierPriceColumn = columns.has("supplier_price_cents") ? "supplier_price_cents" : "supplier_price";
+    const priceColumn = columns.has("price_cents") ? "price_cents" : "price";
+    const supplierPrice = columns.has("supplier_price_cents") ? Math.round(product.supplierPrice * 100) : product.supplierPrice;
+    const price = columns.has("price_cents") ? Math.round(product.price * 100) : product.price;
+    const fields=["id","name","slug","description","category",supplierPriceColumn,priceColumn,"in_stock","featured","published","specs","wholesaler_id","status"];
+    const values:unknown[]=[product.id,product.name,product.slug,product.description,product.category,supplierPrice,price,Number(product.inStock),0,0,JSON.stringify(product.specs),access.user.wholesalerId,"pending_review"];
+    const statements = [db.prepare(`INSERT INTO products (${fields.join(",")}) VALUES (${fields.map(()=>"?").join(",")})`).bind(...values)];
     product.images.forEach((image,position)=>statements.push(db.prepare("INSERT INTO product_images (id,product_id,image_url,position) VALUES (?,?,?,?)").bind(crypto.randomUUID(),product.id,image,position)));
     await db.batch(statements);
     return Response.json(product,{status:201,headers:{"Cache-Control":"no-store"}});

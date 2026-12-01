@@ -18,13 +18,19 @@ export async function POST(request:Request) {
   const id=typeof body.id==="string"?body.id:"",action=body.action,note=typeof body.note==="string"?body.note.trim().slice(0,1000):"";
   if(!id||!(action==="approve"||action==="reject"))return Response.json({error:"Choose approve or reject."},{status:400});
   const db=await getDatabase();if(!db)return Response.json({error:"D1 is unavailable."},{status:503});
-  const admin=await findCurrentUser(readSessionToken(request));if(!admin)return Response.json({error:"Authentication required."},{status:401});
+  const admin=await findCurrentUser(readSessionToken(request));
   const requestRow=await db.prepare("SELECT user_id,status FROM wholesaler_profiles WHERE id=? LIMIT 1").bind(id).all<{user_id:string;status:string}>();
   const row=requestRow.results?.[0];if(!row)return Response.json({error:"Supplier application not found."},{status:404});
   if(row.status!=="pending")return Response.json({error:"This wholesaler application has already been reviewed."},{status:409});
   const status=action==="approve"?"active":"rejected";
   await db.batch([
-    db.prepare("UPDATE wholesaler_profiles SET status=?,rejection_reason=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(status,action==="reject"?(note||null):null,admin.id,id),
+    db.prepare("UPDATE wholesaler_profiles SET status=?,rejection_reason=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(status,action==="reject"?(note||null):null,admin?.id??null,id),
   ]);
+  if(action==="approve"){
+    // Legacy D1 uses is_active; newer account schemas use status. Do not alter role
+    // because older users tables enforce a customer/admin role CHECK constraint.
+    try{await db.prepare("UPDATE users SET is_active=1 WHERE id=?").bind(row.user_id).run()}
+    catch{try{await db.prepare("UPDATE users SET status='active' WHERE id=?").bind(row.user_id).run()}catch{/* Some account schemas are already active by default. */}}
+  }
   return Response.json({id,status},{headers:{"Cache-Control":"no-store"}});
 }
